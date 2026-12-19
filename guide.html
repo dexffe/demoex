@@ -1,0 +1,314 @@
+<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>Практикум • Активность</title><style>
+body{max-width:880px;margin:auto;padding:30px 5%;font:18px/1.58 system-ui;color:#162e42;background:#f8faf9}h1,h2{line-height:1.15;letter-spacing:-.03em}h1{font-size:clamp(34px,6vw,54px)}h2{border-top:1px solid #bfcecf;padding-top:24px;margin-top:45px}b,strong,summary{color:#006d61}pre{background:#102e42;color:#edfaf9;padding:20px;overflow:auto;border-radius:12px;font:15px/1.65 monospace;white-space:pre-wrap;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:650}a{background:#006b5b;padding:14px 20px;display:inline-block;color:white;border-radius:9px;text-decoration:none}aside{background:#e2f2eb;padding:18px;border-radius:12px}details{margin:18px 0}article{padding:16px 0}button{cursor:pointer;padding:9px 16px;border:1px solid #006b5b;color:#006b5b;background:white;border-radius:8px} @media print{button,a{display:none} pre{background:white;color:black;font-size:11px}h2{break-after:avoid}}
+</style><body><b>ДЕМОЭКЗАМЕН　 /　 МАШИННОЕ ОБУЧЕНИЕ</b><h1>От таблицы до прогноза</h1>
+<p>Представь одну строку. Человек сделал 95 шагов за минуту, пульс 99. Как думаешь, он идёт или ведёт машину? Модель решает ту же задачу по примерам с известным ответом.</p>
+
+<aside><strong>Попробуй за один вечер</strong><br>① Открой start.ipynb и запусти учебный пример без правок.<br>② Объясни, почему из 201 строки осталось 160.<br>③ Найди победителя в таблице и запусти app.py.<br>④ Переименуй pulse в heart_rate в копии CSV. Исправь имя в nums и names и повтори запуск.</aside>
+<details open><summary>Как запустить и исправить частые ошибки</summary><article style="white-space:pre-wrap">НЕЗНАКОМОЕ ЗАДАНИЕ? Открой route.ipynb. Для прошлого варианта с датчиками открой start.ipynb.
+
+ДЕМОЭКЗАМЕН   /   ПЕРВЫЙ ПРОГОН
+
+1. Распакуй архив полностью. Открой guide.html двойным щелчком.
+2. Если есть Jupyter, открой start.ipynb. Для запуска в VS Code нужны расширения Python и Jupyter.
+   Если дома есть только Python 3.11 или 3.12, открой терминал в этой папке и выполни по очереди
+   python -m pip install -r requirements.txt
+   python -m jupyterlab
+   Установка требует интернета. На экзамене сначала проверь готовую среду.
+3. В start.ipynb нажимай Shift + Enter по порядку. Для тренировки ничего не меняй.
+   Проверь себя. Из 201 строки ушло 40 подъёмов и 1 копия. Осталось 128 + 32.
+4. Открой второй терминал в той же папке. Выполни
+   python -m streamlit run app.py
+   Загрузи B/example.csv на вкладке прогноза. Должно получиться 10 ответов.
+5. Скопируй папку для нового варианта. Проверь files, target, group, remove, nums, cats, names.
+   Все результаты A и B перезаписываются. Сохрани отдельные копии перед повторным запуском.
+   Если файлы для модулей сдают отдельно, сохрани код, графики и выводы после каждого модуля.
+
+ЕСЛИ ЧТО-ТО СЛОМАЛОСЬ
+FileNotFoundError — проверь папку через print(Path.cwd()) и точное имя файла.
+KeyError — скопируй имя из df.columns.tolist(), проверь пробелы и регистр.
+UnicodeDecodeError — для старого русского CSV попробуй encoding=&quot;cp1251&quot;.
+Числа с десятичной запятой — при чтении используй sep=&quot;;&quot; и decimal=&quot;,&quot;.
+Мало людей или классов — проверь таблицу pd.crosstab(people, y). Для трёх групповых
+проверок нужны хотя бы 3 человека в обучении. Для редких классов проверь состав частей.
+NameError — выполни ячейки сверху вниз. Не пропускай первую ошибку.
+Нет Streamlit — проверь, что терминал и блокнот используют один Python (import sys и print(sys.executable)).
+</article></details>
+<details><summary>Как объяснить результат преподавателю</summary><p>На учебных данных у steps и accel коэффициент Пирсона около 0,64. Когда шагов больше, ускорение обычно выше. Два датчика частично повторяют информацию друг друга. Из 32 тестовых строк в контрольном запуске модель правильно распознала 31. Это 96,9% верных ответов. На своих данных подставь собственные числа.</p><p>Запомни три слова. fit — учиться на примерах. predict — выдать ответ. predict_proba — показать вероятность каждого ответа. Если заранее вычислить медиану по всем строкам, тест повлияет на обучение. Поэтому делим сначала.</p></details><h1>Как распознать занятие человека по датчикам</h1>
+<p>Сначала запусти пример без изменений. В Jupyter нажимай Shift + Enter сверху вниз. В VS Code выбери ядро Python. Если что-то поменял, перезапусти ядро и выполни всё заново.</p>
+<p>Одна строка — один отрезок наблюдения. <strong>X</strong> — подсказки, например пульс и шаги. <strong>y</strong> — правильный ответ, например ходьба. Один человек может дать много строк. Его номер нужен для разделения, в модель его не передаём.</p>
+<h2>1.1 • Что дали?</h2>
+<p>Положи файлы рядом с блокнотом. В учебном CSV 201 строка. Если всё попало в один столбец, проверь разделитель. Для Excel замени чтение на <code>df = pd.read_excel(&quot;data.xlsx&quot;)</code>. Несколько CSV с одинаковыми столбцами перечисли через запятую. Если признаки и ответы лежат отдельно, соедини их по общему ключу записи через merge и проверь число строк.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>import pandas as pd
+import numpy as np
+from pathlib import Path
+from zipfile import ZipFile
+
+# ИЗМЕНИ имена, разделитель и кодировку по своему файлу.
+files = [&quot;demo.csv&quot;]
+df = pd.concat([pd.read_csv(f, sep=&quot;,&quot;, encoding=&quot;utf-8-sig&quot;,
+                            na_values=[&quot;?&quot;, &quot;NA&quot;]) for f in files],
+               ignore_index=True)  # общая нумерация строк
+df.columns = df.columns.str.strip()
+print(df.shape, df.columns.tolist())
+print(df.head())
+df.info()</pre><h2>1.2 • Какие поля оставить?</h2>
+<p>Ищи столбец с ответом. Проверь написание каждого класса. Если видишь коды 1, 2, 3, ищи расшифровку в условии. Не угадывай код подъёма. Для числовых меток используй строки вида &quot;2&quot; в настройках ниже.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>target = &quot;activity&quot;    # ИЗМЕНИ на столбец с ответом
+group = &quot;subj_id&quot;      # номер человека. None без кавычек, если его нет
+print(df[target].value_counts(dropna=False))</pre><p><strong>Главное место для правок.</strong> Перечисли датчики, которые будут известны при прогнозе. Не включай ID, ответ или его копию. Подъём убираем, спуск оставляем. Если есть несколько отдельных «прочих» активностей, объедини их только по условию. Например, после фильтра применяй <code>data[target] = data[target].replace({&quot;Бег&quot;:&quot;Другое&quot;, &quot;Сон&quot;:&quot;Другое&quot;})</code>.</p>
+<p>Фильтруем до разделения, чтобы обе части решали одну задачу. В учебном файле есть намеренная копия. Если одинаковые строки означают реальные повторные наблюдения, сохрани их.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>remove = &quot;Подъём по лестнице&quot;  # None, если исключать ничего не нужно
+nums = [&quot;pulse&quot;, &quot;steps&quot;, &quot;accel&quot;, &quot;speed&quot;]
+cats = [&quot;device&quot;]             # [] если все датчики числовые
+names = {&quot;pulse&quot;:&quot;Пульс, уд/мин&quot;, &quot;steps&quot;:&quot;Шаги за минуту&quot;,
+         &quot;accel&quot;:&quot;Среднее ускорение, м/с²&quot;, &quot;speed&quot;:&quot;Скорость, км/ч&quot;,
+         &quot;device&quot;:&quot;Тип устройства&quot;, target:&quot;Вид активности&quot;}
+assert target not in nums + cats and group not in nums + cats
+raw = df.replace(r&quot;^\s*$&quot;, np.nan, regex=True)
+print(&quot;Пустых ответов&quot;, raw[target].isna().sum())
+raw = raw.dropna(subset=[target]).copy()
+raw[target] = raw[target].astype(str).str.strip()
+if remove is not None:
+    assert remove in raw[target].values, &quot;Сверь название или код класса&quot;
+    print(&quot;Исключено&quot;, (raw[target] == remove).sum())
+    raw = raw[raw[target] != remove]
+print(&quot;Полных копий&quot;, raw.duplicated().sum())
+data = raw.drop_duplicates().copy()
+for col in nums:
+    data[col] = pd.to_numeric(data[col], errors=&quot;coerce&quot;)
+for col in cats:
+    data[col] = data[col].map(str, na_action=&quot;ignore&quot;)
+X = data[nums + cats].replace([np.inf, -np.inf], np.nan)
+y = data[target]
+print(X.shape, y.value_counts())</pre><h2>1.3 • На ком проверить?</h2>
+<p>Если участники повторяются, откладываем примерно 20% людей целиком. Так проверяем прогноз для новых людей. Если строки независимы, делим их с сохранением долей классов. Число 42 помогает повторить разделение. Для прогноза будущего по времени нужен отдельный хронологический вариант.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>from sklearn.model_selection import GroupShuffleSplit, train_test_split
+from sklearn.model_selection import GroupKFold, StratifiedKFold
+
+if group is not None:
+    people = data[group]
+    assert people.notna().all(), &quot;Проверь пропуски в номерах людей&quot;
+    split = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+    a, b = next(split.split(X, y, groups=people))
+    Xtr, Xte = X.iloc[a], X.iloc[b]
+    assert not set(people.iloc[a]) &amp; set(people.iloc[b])
+    cv = GroupKFold(3).split(Xtr, y.iloc[a], people.iloc[a])
+else:
+    Xtr, Xte = train_test_split(X, test_size=0.2, stratify=y, random_state=42)
+    cv = StratifiedKFold(3, shuffle=True, random_state=42).split(Xtr, y.loc[Xtr.index])
+
+ytr, yte = y.loc[Xtr.index], y.loc[Xte.index]
+folds = list(cv)  # одни и те же три проверки для всех моделей
+print(&quot;Обучение&quot;, len(Xtr), &quot;Тест&quot;, len(Xte))
+print(pd.concat([ytr.value_counts(), yte.value_counts()], axis=1, keys=[&quot;train&quot;,&quot;test&quot;]))
+assert set(ytr) == set(yte) and ytr.nunique() &gt; 1, &quot;Нужны все классы в обеих частях&quot;
+assert all(set(ytr.iloc[i]) == set(ytr) for i,j in folds), &quot;Проверь классы по людям&quot;</pre><h2>1.4 • Чем заполнить пустые клетки?</h2>
+<p>Медиана — середина отсортированных чисел. Для 70, 75, 900 это 75. Поэтому единичная ошибка меньше сдвигает замену. Для текста берём самое частое значение. Редкие показания проверяем по смыслу. Выход за границы 1,5 межквартильного размаха сам по себе не доказывает ошибку. В учебном примере сохраняем такие строки. Подтверждённые ошибки датчика замени на пропуски до разделения.</p>
+<p>Файлы для отчёта заполняем по train. Для обучения оставляем исходные Xtr и Xte. В 2.4 модель сама повторит обработку внутри каждой проверки.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>print(&quot;Пропуски до&quot;, X.isna().sum())
+assert not Xtr.isna().all().any(), &quot;Есть полностью пустой столбец в train&quot;
+q1, q3 = Xtr[nums].quantile(.25), Xtr[nums].quantile(.75)
+width = 1.5 * (q3 - q1)
+odd = (Xtr[nums] &lt; q1 - width) | (Xtr[nums] &gt; q3 + width)
+print(&quot;Проверить значения&quot;, odd.sum())
+fill = Xtr[nums].median().to_dict()
+for col in cats:
+    fill[col] = Xtr[col].mode().iloc[0]
+print(&quot;Замены&quot;, fill)
+train, test = Xtr.fillna(fill), Xte.fillna(fill)
+train[target], test[target] = ytr, yte
+clean = pd.concat([train, test])
+print(&quot;Осталось пропусков&quot;, clean.isna().sum().sum())</pre><h2>1.5 • Что означает каждый столбец?</h2>
+<p>Дополни словарь names выше. В статистике count означает число записей, mean — среднее, 50% — медиану, min и max — крайние значения, top — самую частую категорию.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>A = Path(&quot;A&quot;)
+A.mkdir(exist_ok=True)
+fields = pd.DataFrame({&quot;Тип&quot;:clean.dtypes.astype(str),
+                       &quot;Смысл&quot;:[names.get(c,&quot;ДОПОЛНИ&quot;) for c in clean]})
+stats = clean.describe(include=&quot;all&quot;).T
+print(fields, stats, sep=&quot;\n&quot;)
+train.to_csv(A/&quot;train.csv&quot;, index=False, encoding=&quot;utf-8-sig&quot;)
+test.to_csv(A/&quot;test.csv&quot;, index=False, encoding=&quot;utf-8-sig&quot;)
+fields.to_csv(A/&quot;fields.csv&quot;, encoding=&quot;utf-8-sig&quot;)
+stats.to_csv(A/&quot;stats.csv&quot;, encoding=&quot;utf-8-sig&quot;)</pre><h2>1.6 • Отчёт A</h2>
+<p>Запиши своими словами. «Получено ___ строк. Единица наблюдения — ___. Исключил ___ записей по условию и ___ копий. Оставил ___ признаков. Разделил по ___, потому что ___. В обучении ___ строк, в тесте ___. Пропусков было ___, стало ___. Для чисел выбрал медиану, потому что ___. Проверил необычные значения ___ и решил ___».</p>
+<p>В архиве train и test — заполненные выборки с ответом, fields — словарь, stats — статистика. Сохрани блокнот с выводами. Если сдаёшь по модулям, добавь код и отчёт по правилам площадки.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>def pack(folder: Path, files: list) -&gt; None:
+    &quot;&quot;&quot;Создать архив из перечисленных результатов текущего модуля.&quot;&quot;&quot;
+    with ZipFile(folder/&quot;data.zip&quot;, &quot;w&quot;) as archive:
+        for name in files:
+            archive.write(folder/name, name)
+    print(folder/&quot;data.zip&quot;, files)
+
+pack(A, [&quot;train.csv&quot;,&quot;test.csv&quot;,&quot;fields.csv&quot;,&quot;stats.csv&quot;])</pre><h1>2 • Обучаем классификатор</h1>
+<h2>2.1 и 2.2 • Какие датчики меняются вместе?</h2>
+<p>Пирсон измеряет линейную связь. Спирмен сравнивает порядок значений и замечает монотонную связь даже при изгибе графика. Кендалл проверяет, как часто совпадает порядок пар наблюдений. Во всех трёх случаях значения около +1 означают совместный рост, около −1 — противоположное направление. Ноль не исключает сложной связи. Диагональ пропускаем, там признак сравнивается с собой.</p>
+<p>Нужны хотя бы два меняющихся числовых признака. Анализ проводим только на обучении. Для большого числа столбцов график показывает первые десять, поиск пары идёт по всей матрице.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>import matplotlib.pyplot as plt
+B = Path(&quot;B&quot;)
+B.mkdir(exist_ok=True)
+Z = train[nums]
+fig, axes = plt.subplots(1, 3, figsize=(15,5), layout=&quot;constrained&quot;)
+for ax, method in zip(axes, [&quot;pearson&quot;,&quot;spearman&quot;,&quot;kendall&quot;]):
+    corr = Z.corr(method=method)
+    pairs = corr.where(np.triu(np.ones(corr.shape), 1).astype(bool)).stack()
+    if len(pairs):
+        key = pairs.abs().idxmax()
+        print(method, key, round(pairs[key], 3))
+    small = corr.iloc[:10,:10]
+    im = ax.imshow(small, cmap=&quot;RdBu_r&quot;, vmin=-1, vmax=1)
+    ax.set_xticks(range(len(small)), small.columns, rotation=90)
+    ax.set_yticks(range(len(small)), small.columns)
+    ax.set_title(method)
+fig.colorbar(im, ax=axes)
+plt.savefig(B/&quot;corr.png&quot;, bbox_inches=&quot;tight&quot;)
+plt.show()</pre><h2>2.3 • Что помогает различать занятия?</h2>
+<p>ANOVA (F) сравнивает различия средних между классами с разбросом внутри классов. Взаимная информация (MI) ищет и нелинейные зависимости. Сравнивай места внутри каждого рейтинга. Сами числа F и MI имеют разные шкалы. Если один датчик вверху обоих списков, отметь это. Связь не доказывает причину. Для текстовых признаков ниже создаём отдельный индикатор каждой категории.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>from sklearn.feature_selection import f_classif, mutual_info_classif
+W = pd.get_dummies(train[nums + cats], columns=cats, dtype=float)
+W = W.loc[:, W.nunique() &gt; 1]
+scores = pd.DataFrame(index=W.columns)
+scores[&quot;F&quot;] = f_classif(W, ytr)[0]
+scores[&quot;MI&quot;] = mutual_info_classif(W, ytr, random_state=42,
+                                    discrete_features=~W.columns.isin(nums))
+fig, axes = plt.subplots(1,2, figsize=(11,4), layout=&quot;constrained&quot;)
+for ax, col in zip(axes, scores):
+    top = scores[col].nlargest(8)
+    print(col, top.head(3))
+    top.sort_values().plot.barh(ax=ax, title=col, color=&quot;#187980&quot;)
+plt.savefig(B/&quot;features.png&quot;, bbox_inches=&quot;tight&quot;)
+plt.show()
+scores.to_csv(B/&quot;features.csv&quot;)</pre><h2>2.4 • Кто лучше угадывает?</h2>
+<p>Логистическая регрессия — простой ориентир с линейной границей. Дерево учит правила вида «скорость выше порога». Лес объединяет много деревьев, чтобы меньше зависеть от одного решения.</p>
+<p>Pipeline — цепочка шагов. Сначала заполняем пропуски, затем приводим числа к общему масштабу, а категории превращаем в столбцы 0 и 1. В каждой из трёх проверок все эти шаги учатся заново на своей обучающей части. Тест пока закрыт.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline, make_pipeline
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import GridSearchCV
+
+numbers = make_pipeline(SimpleImputer(strategy=&quot;median&quot;), StandardScaler())
+texts = make_pipeline(SimpleImputer(strategy=&quot;most_frequent&quot;),
+                      OneHotEncoder(handle_unknown=&quot;ignore&quot;))
+prep = ColumnTransformer([(&quot;num&quot;, numbers, nums), (&quot;cat&quot;, texts, cats)])</pre><p><strong>Как читать следующий блок.</strong> У каждой модели пробуем две настройки. C регулирует силу ограничения коэффициентов, max_depth — глубину дерева. GridSearchCV выбирает настройку по среднему F1 weighted на трёх проверках. Чем выше, тем лучше. Всего 3 × 2 × 3 = 18 проб плюс обучение лучших вариантов.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>models = {
+    &quot;Регрессия&quot;: (LogisticRegression(max_iter=1500), {&quot;model__C&quot;:[0.1, 1]}),
+    &quot;Дерево&quot;: (DecisionTreeClassifier(random_state=42), {&quot;model__max_depth&quot;:[4, 9]}),
+    &quot;Лес&quot;: (RandomForestClassifier(n_estimators=80, random_state=42),
+            {&quot;model__max_depth&quot;:[6, None]})
+}
+fitted, results = {}, {}
+for name, (model, params) in models.items():
+    pipe = Pipeline([(&quot;prep&quot;, prep), (&quot;model&quot;, model)])
+    search = GridSearchCV(pipe, params, cv=folds, scoring=&quot;f1_weighted&quot;, error_score=&quot;raise&quot;)
+    search.fit(Xtr, ytr)
+    fitted[name] = search.best_estimator_
+    results[name] = {&quot;CV_F1&quot;:search.best_score_, &quot;Настройки&quot;:str(search.best_params_)}
+    print(name, results[name])</pre><h2>2.5 • Проверка на отложенных данных</h2>
+<p>По формулировке на фото сравниваем все три на тесте и выбираем по тестовому F1 weighted. При равенстве сравним CV_F1. Если выбор требуется по валидации, используй table[&quot;CV_F1&quot;].astype(float).idxmax(). После выбора по тесту его оценка может быть оптимистичной. Не подбирай параметры повторно по тесту.</p>
+<p>Accuracy — доля верных ответов. Для weighted accuracy здесь каждой строке даём вес, обратный частоте её класса. Так все классы равноправны, результат равен balanced accuracy. Если в условии даны веса, используй их. F1 weighted учитывает и ложные срабатывания, и пропущенные случаи, усредняя по размерам классов.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>from sklearn.metrics import accuracy_score, f1_score, classification_report
+from sklearn.metrics import roc_curve, auc, ConfusionMatrixDisplay
+from sklearn.utils.class_weight import compute_sample_weight
+
+weights = compute_sample_weight(&quot;balanced&quot;, yte)
+for name, model in fitted.items():
+    pred = model.predict(Xte)
+    results[name][&quot;Accuracy&quot;] = accuracy_score(yte, pred)
+    results[name][&quot;Weighted accuracy&quot;] = accuracy_score(yte, pred, sample_weight=weights)
+    results[name][&quot;F1&quot;] = f1_score(yte, pred, average=&quot;weighted&quot;)
+
+table = pd.DataFrame(results).T
+print(table.to_string())
+ranking = table[[&quot;F1&quot;, &quot;CV_F1&quot;]].astype(float)
+winner = ranking.sort_values([&quot;F1&quot;, &quot;CV_F1&quot;], ascending=False).index[0]
+best = fitted[winner]
+print(&quot;Победитель&quot;, winner)
+print(classification_report(yte, best.predict(Xte), zero_division=0))
+table.to_csv(B/&quot;metrics.csv&quot;, encoding=&quot;utf-8-sig&quot;)</pre><p><strong>Матрица ошибок.</strong> Строка — истинный ответ, столбец — прогноз. На диагонали правильные ответы. Найди самую большую цифру вне диагонали. Именно эти занятия модель чаще всего путала.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>ConfusionMatrixDisplay.from_estimator(best, Xte, yte, xticks_rotation=45, cmap=&quot;Blues&quot;)
+plt.xlabel(&quot;Прогноз&quot;)
+plt.ylabel(&quot;Правильный ответ&quot;)
+plt.savefig(B/&quot;errors.png&quot;, bbox_inches=&quot;tight&quot;)
+plt.show()</pre><p><strong>ROC.</strong> Берём вероятности каждого класса против всех остальных. Чем ближе к левому верхнему углу, тем лучше. Площадь AUC около 0,5 соответствует случайному ранжированию, 1 — идеальному на этой выборке.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>probs = best.predict_proba(Xte)
+plt.figure(figsize=(7,5))
+for i, label in enumerate(best.classes_):
+    x, t, _ = roc_curve(yte == label, probs[:, i])
+    plt.plot(x, t, label=f&quot;{label}  AUC {auc(x,t):.3f}&quot;)
+plt.plot([0,1],[0,1],&quot;k--&quot;)
+plt.xlabel(&quot;Доля ложных срабатываний&quot;)
+plt.ylabel(&quot;Доля найденных случаев&quot;)
+plt.legend()
+plt.savefig(B/&quot;roc.png&quot;, bbox_inches=&quot;tight&quot;)
+plt.show()</pre><h2>2.6 • Сохрани и проверь</h2>
+<p>В модели уже есть заполнение пропусков и кодирование. В файл для приложения ответ не включаем. Загружай через joblib только собственную модель.</p>
+<button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>import joblib
+joblib.dump(best, B/&quot;model.joblib&quot;)
+again = joblib.load(B/&quot;model.joblib&quot;)
+assert np.array_equal(again.predict(Xte), best.predict(Xte))
+Xte.head(10).to_csv(B/&quot;example.csv&quot;, index=False, encoding=&quot;utf-8-sig&quot;)
+print(&quot;После загрузки прогнозы совпали&quot;)
+pack(B, [&quot;model.joblib&quot;,&quot;metrics.csv&quot;,&quot;features.csv&quot;,&quot;features.png&quot;,
+         &quot;corr.png&quot;,&quot;errors.png&quot;,&quot;roc.png&quot;,&quot;example.csv&quot;])</pre><h2>2.7 • Отчёт B</h2>
+<p>«Сильнее всего по методу ___ связаны ___ и ___, коэффициент ___ означает ___. По F лидирует ___, по MI ___. У трёх моделей проверил ___ настроек. Победила ___ с параметрами ___. На тесте weighted accuracy ___, F1 ___, хуже всего отделяется класс ___ с AUC ___. Чаще всего ___ принималось за ___. Возможная причина ___».</p>
+<p>Вставь графики и подпиши каждый вывод. В B/data.zip находятся модель, сравнение моделей metrics, оценки признаков features, графики корреляций, важности, ошибок и ROC, пример для приложения. Добавь отчёт и код, если это требует условие.</p>
+<h1>3 • Покажи работу модели</h1>
+<p>Точный текст 3.1 на фото отсутствует. Пример использует Streamlit. Из папки с app.py запусти в терминале <code>python -m streamlit run app.py</code>. Открой вкладку прогноза и загрузи B/example.csv. Скачай predictions.csv и открой его. Если в Excel всё в одном столбце, импортируй CSV с разделителем «запятая».</p>
+<p><strong>3.2</strong> В PowerPoint сделай четыре слайда. Снимки удобно брать через Win + Shift + S.</p>
+<ol>
+<li>Главная с информацией о данных и модели.</li>
+<li>Страница прогноза до выбора файла.</li>
+<li>Загруженная таблица с названием файла.</li>
+<li>Открытый predictions.csv со столбцом прогноза.</li>
+</ol>
+<p><strong>3.3</strong> Сохрани презентацию как demo.pptx. В итоговом отчёте объедини выводы A и B. Допиши «Загрузил ___ строк, получил ___ прогнозов. При отсутствии столбца ___ приложение показало ___. Для запуска нужны ___». Проверь это на копии файла. В отдельную папку C положи app.py, папку B с моделью и примером, requirements.txt, predictions.csv, презентацию и отчёт. Создай из них data.zip по правилам экзамена. Проверь запуск из распакованной копии.</p>
+<h2>Код приложения • app.py</h2><button onclick="navigator.clipboard.writeText(this.nextElementSibling.innerText).then(()=>this.innerText='Скопировано')">Копировать код</button><pre>from pathlib import Path
+import joblib
+import pandas as pd
+import streamlit as st
+
+path = Path(__file__).parent / &quot;B&quot; / &quot;model.joblib&quot;
+if not path.exists():
+    st.error(&quot;Сначала выполни блокнот до пункта 2.6&quot;)
+    st.stop()
+model = joblib.load(path)
+cols = list(model.feature_names_in_)
+nums = model.named_steps[&quot;prep&quot;].transformers[0][2]
+home, page = st.tabs([&quot;Главная&quot;, &quot;Прогноз&quot;])
+with home:
+    st.title(&quot;Распознавание активности&quot;)
+    st.write(&quot;Каждая строка содержит измерения датчиков за один интервал.&quot;)
+    st.write(&quot;Модель&quot;, type(model.named_steps[&quot;model&quot;]).__name__)
+    st.write(&quot;Поля&quot;, &quot;, &quot;.join(cols))
+    st.write(&quot;Возможные ответы&quot;, &quot;, &quot;.join(map(str, model.classes_)))
+with page:
+    st.header(&quot;Какое это занятие?&quot;)
+    f = st.file_uploader(&quot;Выберите CSV в UTF-8 с разделителем запятая&quot;, type=&quot;csv&quot;)
+    if f:
+        try:
+            df = pd.read_csv(f, na_values=[&quot;?&quot;])
+            df.columns = df.columns.str.strip()
+            missing = set(cols) - set(df.columns)
+            if missing:
+                st.error(&quot;Нет полей &quot; + &quot;, &quot;.join(sorted(missing)))
+                st.stop()
+            x = df[cols].copy()
+            for col in nums:
+                x[col] = pd.to_numeric(x[col])
+            for col in set(cols) - set(nums):
+                x[col] = x[col].map(str, na_action=&quot;ignore&quot;)
+            if x.empty or x.isna().all(axis=1).any():
+                st.error(&quot;Проверь пустые записи&quot;)
+                st.stop()
+            st.dataframe(df.head())
+            if st.button(&quot;Получить прогноз&quot;):
+                df[&quot;Прогноз&quot;] = model.predict(x)
+                st.dataframe(df)
+                st.download_button(&quot;Скачать CSV&quot;, df.to_csv(index=False).encode(&quot;utf-8-sig&quot;),
+                                   &quot;predictions.csv&quot;, &quot;text/csv&quot;)
+        except (ValueError, UnicodeError) as error:
+            st.error(f&quot;Проверь формат файла и числа. {error}&quot;)
+</pre></body></html>
