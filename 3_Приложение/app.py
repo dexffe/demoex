@@ -3,7 +3,7 @@ import joblib
 import pandas as pd
 import streamlit as st
 
-path = Path(__file__).parent / "B" / "model.joblib"
+path = Path(__file__).resolve().parents[1] / "2_Модели" / "B" / "model.joblib"
 if not path.exists():
     st.error("Сначала выполни блокнот до пункта 2.6")
     st.stop()
