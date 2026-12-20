@@ -1,46 +1,93 @@
 from pathlib import Path
+import io
+
 import joblib
+import numpy as np
 import pandas as pd
 import streamlit as st
 
-path = Path(__file__).resolve().parents[1] / "2_Модели" / "B" / "model.joblib"
-if not path.exists():
-    st.error("Сначала выполни блокнот до пункта 2.6")
+st.set_page_config(page_title="Риск задолженности", page_icon="▰", layout="wide")
+MODEL_PATH = Path(__file__).with_name("B_56_model.joblib")
+
+@st.cache_resource
+def load_model(path):
+    saved = joblib.load(path)
+    return saved["model"], saved
+
+st.title("Рекомендательная система кредитного риска")
+st.caption("Оценка вероятности проблемной задолженности по данным клиента")
+
+about, predict = st.tabs(["О данных и модели", "Получить прогноз"])
+
+if not MODEL_PATH.exists():
+    st.error("Не найден файл B_56_model.joblib. Скопируйте сюда артефакт, сохранённый в модуле В.")
     st.stop()
-model = joblib.load(path)
-cols = list(model.feature_names_in_)
-nums = model.named_steps["prep"].transformers[0][2]
-home, page = st.tabs(["Главная", "Прогноз"])
-with home:
-    st.title("Распознавание активности")
-    st.write("Каждая строка содержит измерения датчиков за один интервал.")
-    st.write("Модель", type(model.named_steps["model"]).__name__)
-    st.write("Поля", ", ".join(cols))
-    st.write("Возможные ответы", ", ".join(map(str, model.classes_)))
-with page:
-    st.header("Какое это занятие?")
-    f = st.file_uploader("Выберите CSV в UTF-8 с разделителем запятая", type="csv")
-    if f:
+
+model, saved = load_model(MODEL_PATH)
+columns = saved["feature_columns"]
+
+with about:
+    st.subheader("Данные")
+    st.write(
+        "Модель обучена на кредитных данных из модуля А. Входной CSV должен содержать "
+        f"**{len(columns)} подготовленных признаков** с заголовками из обучающей выборки. "
+        "Одна строка соответствует одному клиенту. Целевая метка и поля, раскрывающие "
+        "платёжное поведение после выдачи кредита, во входной файл не включаются."
+    )
+    st.subheader("Как формируется прогноз")
+    st.write(
+        "Используется ExtraTreesClassifier. Для каждого клиента модель возвращает класс и "
+        "оценку вероятности класса 1 (проблемная задолженность). Это оценка модели, "
+        "а не решение о выдаче кредита."
+    )
+    metrics = saved.get("test_metrics", {})
+    if metrics:
+        st.subheader("Проверка модели на отложенной выборке")
+        c1, c2, c3 = st.columns(3)
+        c1.metric("ROC-AUC", f"{metrics.get('roc_auc', 0):.3f}")
+        c2.metric("F1 проблемного класса", f"{metrics.get('f1_class_1', 0):.3f}")
+        c3.metric("Weighted accuracy", f"{metrics.get('weighted_accuracy', 0):.3f}")
+
+with predict:
+    st.subheader("Загрузите подготовленные данные клиента")
+    st.write("Формат: CSV, одна строка на клиента, разделитель — запятая, признаки — числовые.")
+    template = pd.DataFrame([np.zeros(len(columns), dtype=float)], columns=columns)
+    st.download_button("Скачать CSV-шаблон", template.to_csv(index=False).encode("utf-8-sig"),
+                       file_name="client_template.csv", mime="text/csv")
+    file = st.file_uploader("Файл с признаками", type=["csv"])
+    if file is not None:
         try:
-            df = pd.read_csv(f, na_values=["?"])
-            df.columns = df.columns.str.strip()
-            missing = set(cols) - set(df.columns)
+            data = pd.read_csv(file)
+            missing = [col for col in columns if col not in data.columns]
+            extra = [col for col in data.columns if col not in columns]
             if missing:
-                st.error("Нет полей " + ", ".join(sorted(missing)))
-                st.stop()
-            x = df[cols].copy()
-            for col in nums:
-                x[col] = pd.to_numeric(x[col])
-            for col in set(cols) - set(nums):
-                x[col] = x[col].map(str, na_action="ignore")
-            if x.empty or x.isna().all(axis=1).any():
-                st.error("Проверь пустые записи")
-                st.stop()
-            st.dataframe(df.head())
-            if st.button("Получить прогноз"):
-                df["Прогноз"] = model.predict(x)
-                st.dataframe(df)
-                st.download_button("Скачать CSV", df.to_csv(index=False).encode("utf-8-sig"),
-                                   "predictions.csv", "text/csv")
-        except (ValueError, UnicodeError) as error:
-            st.error(f"Проверь формат файла и числа. {error}")
+                st.error(f"В файле нет обязательных столбцов: {', '.join(missing[:8])}" + (" …" if len(missing) > 8 else ""))
+            elif extra:
+                st.error(f"В файле есть лишние столбцы: {', '.join(extra[:8])}" + (" …" if len(extra) > 8 else ""))
+            elif data.empty:
+                st.error("В файле нет строк для прогноза.")
+            else:
+                data = data[columns].apply(pd.to_numeric, errors="coerce")
+                if data.isna().any().any():
+                    st.error("Есть пустые или нечисловые значения. Проверьте файл и загрузите его снова.")
+                else:
+                    st.dataframe(data.head(10), use_container_width=True)
+                    if st.button("Рассчитать риск", type="primary"):
+                        result = data.copy()
+                        result["Прогноз"] = model.predict(data).astype(int)
+                        result["Вероятность риска"] = model.predict_proba(data)[:, 1].round(4)
+                        result["Заключение"] = np.where(
+                            result["Прогноз"] == 1,
+                            "Повышенный риск задолженности",
+                            "Низкий риск задолженности",
+                        )
+                        st.subheader("Заключение")
+                        st.dataframe(result[["Прогноз", "Вероятность риска", "Заключение"]], use_container_width=True)
+                        st.download_button(
+                            "Скачать результат CSV",
+                            result.to_csv(index=False).encode("utf-8-sig"),
+                            file_name="credit_risk_predictions.csv",
+                            mime="text/csv",
+                        )
+        except (UnicodeError, pd.errors.ParserError, ValueError) as error:
+            st.error(f"Не удалось прочитать CSV: {error}")
